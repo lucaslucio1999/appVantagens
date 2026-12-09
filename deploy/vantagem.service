@@ -1,0 +1,21 @@
+[Unit]
+Description=Aplicação Vantagem de ofertas locais
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=vantagem
+Group=vantagem
+WorkingDirectory=/opt/vantagem
+EnvironmentFile=/etc/vantagem/vantagem.env
+ExecStart=/opt/vantagem/.venv/bin/gunicorn --workers 2 --bind 127.0.0.1:8000 --access-logfile - --error-logfile - server:app
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ReadWritePaths=/opt/vantagem/data
+
+[Install]
+WantedBy=multi-user.target

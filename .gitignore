@@ -1,0 +1,8 @@
+.venv/
+python_packages/
+__pycache__/
+*.py[cod]
+.env
+*.log
+data/
+sources/

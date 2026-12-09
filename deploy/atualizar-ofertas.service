@@ -1,0 +1,15 @@
+[Unit]
+Description=Atualiza ofertas do Vantagem
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=vantagem
+Group=vantagem
+WorkingDirectory=/opt/vantagem
+EnvironmentFile=/etc/vantagem/vantagem.env
+ExecStart=/opt/vantagem/.venv/bin/python /opt/vantagem/coletar_bancos.py
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ReadWritePaths=/opt/vantagem /tmp
