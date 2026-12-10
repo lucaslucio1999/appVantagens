@@ -1,15 +1,14 @@
 # Vantagem — ofertas locais
 
-Aplicação web com contas de usuário, banco SQLite, importador de encartes e painel administrativo. A verificação de ofertas está preparada para rodar de hora em hora no Linux com `systemd`.
+Aplicação web com contas de usuário, banco SQLite, coleta de ofertas públicas e painel administrativo. A verificação está preparada para rodar de hora em hora no Linux com `systemd`.
 
 ## O que está incluído
 
-- SQLite guarda ofertas, usuários, origem, período, estado da revisão e histórico dos preços observados. O histórico registra mudanças e uma amostra diária mesmo quando o preço fica igual.
+- SQLite guarda ofertas, usuários, origem, validade e histórico dos preços observados. O histórico registra mudanças e uma amostra diária mesmo quando o preço fica igual.
 - Importação do Iquegami para Viradouro e Bebedouro via Playwright.
 - Catálogo semanal do [Savegnago Bebedouro](https://www.savegnago.com.br/bebedouro): preço atual e preço de tabela vêm de dados estruturados no HTML oficial. O coletor percorre páginas e atualiza o SQLite.
-- PDF oficial do Savegnago como fonte complementar: com Gemini configurado, cada oferta identificada vai para revisão manual antes de entrar na página/comparação.
 - Cadastro e login por e-mail e senha; cada conta escolhe cidade, recebe avisos ou altera a senha. As áreas administrativas são restritas à conta administrativa.
-- Páginas privadas `/admin/revisar` e `/admin/comparar` para revisar o encarte e ver a análise de preços.
+- Páginas privadas `/admin/comparar` e `/admin/analises` para comparar preços e consultar análises salvas.
 - Serviço Gunicorn e timer horário; mudanças de preço geram avisos, e a análise Gemini roda quando o conjunto de ofertas aprovadas muda.
 
 ## Instalação em Ubuntu/Debian
@@ -76,7 +75,7 @@ Use um domínio com HTTPS (por exemplo, Certbot/Let's Encrypt) antes de habilita
    sudo chown vantagem:vantagem /etc/vantagem/vapid-private.pem
    ```
 
-   Para análise automática, gere uma chave no Google AI Studio e defina `GEMINI_API_KEY`. A extração visual do PDF e o resumo de comparação usam essa API; sem a chave, o PDF é salvo, mas nenhum preço dele é cadastrado. Confira a política de uso/cobrança do projeto Google escolhido.
+   Para análise automática, gere uma chave no Google AI Studio e defina `GEMINI_API_KEY`. O resumo de comparação usa essa API. Confira a política de uso/cobrança do projeto Google escolhido.
 
 4. Inicialize ou migre o banco SQLite existente. A migração cria a estrutura do histórico e semeia uma observação inicial a partir das ofertas já salvas:
 
@@ -110,7 +109,7 @@ Use um domínio com HTTPS (por exemplo, Certbot/Let's Encrypt) antes de habilita
 
    O Nginx encaminha para Gunicorn em `127.0.0.1:8000`. Só exponha o site com HTTPS.
 
-7. Acesse `https://seu-dominio/` e entre com as credenciais configuradas. A revisão de PDFs fica em `/admin/revisar`.
+7. Acesse `https://seu-dominio/` e entre com as credenciais configuradas. As comparações ficam em `/admin/comparar` e as análises salvas em `/admin/analises`.
 
 ### Atualizações pelo Git
 
@@ -140,7 +139,7 @@ Depois abra o PowerShell na pasta do projeto e rode `powershell -ExecutionPolicy
 .venv/bin/gunicorn --workers 2 --bind 127.0.0.1:8000 server:app
 ```
 
-`coletar_bancos.py` verifica o Iquegami nas duas cidades e o catálogo oficial do Savegnago Bebedouro a cada hora, guarda as ofertas no SQLite e tenta ler o PDF como complemento. PDF sem mudanças é ignorado. Se uma fonte falhar, o banco preserva as últimas ofertas válidas e o log registra o erro.
+`coletar_bancos.py` verifica o Iquegami nas duas cidades e o catálogo online oficial do Savegnago Bebedouro a cada hora e guarda as ofertas no SQLite. Se uma fonte falhar, o banco preserva as últimas ofertas válidas e o log registra o erro.
 
 As coletas gravam o histórico por produto, mercado e cidade. Quando o preço muda, a rotina sinaliza aumento ou queda em relação à observação anterior e envia push aos usuários da cidade que ativaram avisos. A página `/historico` exibe as observações dos últimos 90 dias; a tela de ofertas informa a variação frente ao registro anterior. Os dados antigos existentes no SQLite viram o ponto de partida da linha do tempo.
 
@@ -149,10 +148,6 @@ As análises Gemini salvas podem ser consultadas em `/admin/analises`; cada regi
 ## Comparação, IA e notificações
 
 A tela `/admin/comparar` compara nomes normalizados de ofertas já aprovadas. A igualdade é conservadora: só mostra nome igual e cidade igual; tamanhos e condições precisam ser conferidos. Gemini resume os números existentes, mas não escolhe preços, aprova candidatos nem altera o banco. A chave pode ser cadastrada na tela `/admin/configuracoes/gemini`; ela é guardada em arquivo separado dentro de `data/`, com permissão restrita, e lida pelo site e pelo coletor horário. O timer só chama o Gemini quando encontra mudanças nas ofertas aprovadas; com avisos ativados, envia a nova análise às contas inscritas que optaram por recebê-la. Para inscrever um celular, entre pelo navegador com HTTPS e toque em “Ativar avisos neste aparelho”. Configure também as chaves VAPID.
-
-## Precisão do PDF
-
-O importador guarda o PDF oficial com hash para evitar reprocessar cópias iguais. Com Gemini habilitado, envia o documento para leitura visual estruturada, mas coloca todos os candidatos em `/admin/revisar`; nenhum preço do Savegnago entra na página ou comparação até aprovação manual. Sem Gemini, arquiva o PDF e não inventa candidatos. Se a leitura não for confiável, confirme visualmente o bloco do produto e o preço no link original.
 
 ## Segurança e manutenção
 

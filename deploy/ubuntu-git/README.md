@@ -1,6 +1,6 @@
 # Publicar o Vantagem no Git e instalar no Ubuntu
 
-Este guia publica o código-fonte no GitHub e instala a aplicação em um servidor Ubuntu. O banco SQLite, os encartes e as chaves ficam fora do Git, em `data/` e `/etc/vantagem/`.
+Este guia publica o código-fonte no GitHub e instala a aplicação em um servidor Ubuntu. O banco SQLite e as chaves ficam fora do Git, em `data/` e `/etc/vantagem/`.
 
 ## 1. Criar um repositório no GitHub
 

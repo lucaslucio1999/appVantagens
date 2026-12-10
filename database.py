@@ -55,20 +55,6 @@ CREATE TABLE IF NOT EXISTS price_history (
   UNIQUE(store,city,normalized_product,source,observed_at)
 );
 CREATE INDEX IF NOT EXISTS idx_price_history_product_time ON price_history(city,store,normalized_product,observed_at DESC);
-CREATE TABLE IF NOT EXISTS flyer_runs (
-  id INTEGER PRIMARY KEY,
-  store TEXT NOT NULL,
-  city TEXT NOT NULL,
-  source TEXT NOT NULL,
-  sha256 TEXT NOT NULL,
-  valid_from TEXT,
-  valid_to TEXT,
-  status TEXT NOT NULL,
-  offer_count INTEGER NOT NULL DEFAULT 0,
-  created_at TEXT NOT NULL,
-  error TEXT,
-  UNIQUE(store, city, sha256)
-);
 CREATE TABLE IF NOT EXISTS notifications (
   id INTEGER PRIMARY KEY,
   offer_id INTEGER REFERENCES offers(id),
@@ -173,6 +159,12 @@ def init_db() -> sqlite3.Connection:
             SELECT store,city,normalized_product,product,price,club_price,list_price,unit,source,collected_at,id
             FROM offers WHERE status IN ('approved','expired')""")
         db.execute("INSERT INTO app_state(key,value,updated_at) VALUES('price_history_seeded','1',datetime('now'))")
+    pdf_disabled = db.execute("SELECT 1 FROM app_state WHERE key='savegnago_pdf_disabled' LIMIT 1").fetchone()
+    if not pdf_disabled:
+        catalog_source = "https://www.savegnago.com.br/bebedouro"
+        db.execute("UPDATE offers SET status='expired' WHERE store='Savegnago' AND city='Bebedouro' AND source<>? AND status='approved'", (catalog_source,))
+        db.execute("UPDATE offers SET status='rejected' WHERE store='Savegnago' AND city='Bebedouro' AND source<>? AND status='review'", (catalog_source,))
+        db.execute("INSERT INTO app_state(key,value,updated_at) VALUES('savegnago_pdf_disabled','1',datetime('now'))")
     db.commit()
     return db
 

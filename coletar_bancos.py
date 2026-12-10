@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Atualiza encartes de todos os mercados cadastrados no SQLite."""
+"""Atualiza ofertas de todos os mercados cadastrados no SQLite."""
 from __future__ import annotations
 
 import json
@@ -140,9 +140,6 @@ def main() -> int:
     site = subprocess.run([sys.executable, str(ROOT / "coletar_savegnago_site.py")], cwd=ROOT)
     if site.returncode:
         print("Savegnago: coleta do catálogo online falhou; mantém-se a fotografia anterior.", file=sys.stderr)
-    pdf = subprocess.run([sys.executable, str(ROOT / "importar_savegnago.py")], cwd=ROOT)
-    if pdf.returncode:
-        print("Aviso: não foi possível atualizar o PDF do Savegnago hoje.", file=sys.stderr)
     with init_db() as db:
         price_changes = record_current_price_snapshot(db)
         db.commit()
