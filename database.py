@@ -93,6 +93,13 @@ CREATE TABLE IF NOT EXISTS app_state (
   value TEXT NOT NULL,
   updated_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS product_categories (
+  normalized_product TEXT PRIMARY KEY,
+  product TEXT NOT NULL,
+  category TEXT NOT NULL,
+  source TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS daily_analysis (
   id INTEGER PRIMARY KEY,
   analysis_date TEXT NOT NULL UNIQUE,

@@ -9,6 +9,7 @@ import sys
 from pathlib import Path
 
 from database import init_db, migrate_json, record_current_price_snapshot
+from classificacao import classify_current_offers
 
 ROOT = Path(__file__).resolve().parent
 
@@ -140,6 +141,11 @@ def main() -> int:
     site = subprocess.run([sys.executable, str(ROOT / "coletar_savegnago_site.py")], cwd=ROOT)
     if site.returncode:
         print("Savegnago: coleta do catálogo online falhou; mantém-se a fotografia anterior.", file=sys.stderr)
+    try:
+        classification = classify_current_offers()
+        print(f"Categorias atualizadas: {classification['products']} produtos; {classification['gemini']} classificados pelo Gemini; {classification['pending']} aguardando próxima coleta.")
+    except Exception as exc:
+        print(f"Classificação de produtos não concluída: {type(exc).__name__}: {exc}", file=sys.stderr)
     with init_db() as db:
         price_changes = record_current_price_snapshot(db)
         db.commit()

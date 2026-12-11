@@ -7,6 +7,7 @@ Aplicação web com contas de usuário, banco SQLite, coleta de ofertas pública
 - SQLite guarda ofertas, usuários, origem, validade e histórico dos preços observados. O histórico registra mudanças e uma amostra diária mesmo quando o preço fica igual.
 - Importação do Iquegami para Viradouro e Bebedouro via Playwright.
 - Catálogo semanal do [Savegnago Bebedouro](https://www.savegnago.com.br/bebedouro): preço atual e preço de tabela vêm de dados estruturados no HTML oficial. O coletor percorre páginas e atualiza o SQLite.
+- A aba de ofertas permite buscar por descrição e filtrar por mercado e categoria. As categorias usam regras locais e o Gemini classifica em lote somente os produtos que continuam sem categoria; o resultado fica em cache no SQLite.
 - Cadastro e login por e-mail e senha; cada conta escolhe cidade, recebe avisos ou altera a senha. As áreas administrativas são restritas à conta administrativa.
 - Páginas privadas `/admin/comparar` e `/admin/analises` para comparar preços e consultar análises salvas.
 - Serviço Gunicorn e timer horário; mudanças de preço geram avisos, e a análise Gemini roda quando o conjunto de ofertas aprovadas muda.

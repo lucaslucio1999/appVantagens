@@ -18,6 +18,7 @@ from flask import Flask, abort, jsonify, redirect, render_template_string, reque
 from werkzeug.security import check_password_hash
 from werkzeug.security import generate_password_hash
 from werkzeug.middleware.proxy_fix import ProxyFix
+from classificacao import classify_product
 
 ROOT = Path(__file__).resolve().parent
 DB_PATH = Path(os.environ.get("VANTAGEM_DB", ROOT / "data" / "vantagem.sqlite3"))
@@ -298,14 +299,17 @@ def logout():
 def offers():
     city = request.args.get("cidade") or session.get("city")
     with connect() as db:
-        query = "SELECT id, product, price, list_price, club_price, unit, category, store, city, valid_from, valid_to, limited_by_cpf, source, confidence, status, collected_at FROM offers WHERE status='approved'"
+        query = "SELECT id, product, normalized_product, price, list_price, club_price, unit, category, store, city, valid_from, valid_to, limited_by_cpf, source, confidence, status, collected_at FROM offers WHERE status='approved'"
         params: list[str] = []
         if city:
             query += " AND city=?"
             params.append(city)
         query += " ORDER BY store, product COLLATE NOCASE"
         rows = [dict(r) for r in db.execute(query, params)]
+        gemini_categories = {row["normalized_product"]: row["category"] for row in db.execute("SELECT normalized_product,category FROM product_categories")}
         for row in rows:
+            normalized_product = row.pop("normalized_product")
+            row["category"] = gemini_categories.get(normalized_product) or classify_product(row["product"])
             history = db.execute("SELECT price,club_price FROM price_history WHERE store=? AND city=? AND normalized_product=(SELECT normalized_product FROM offers WHERE id=?) AND source=(SELECT source FROM offers WHERE id=?) ORDER BY observed_at DESC,id DESC LIMIT 2", (row["store"], row["city"], row["id"], row["id"])).fetchall()
             current_effective = row["club_price"] if row["store"] == "Iquegami" and row["club_price"] is not None else row["price"]
             previous_effective = (history[1]["club_price"] if row["store"] == "Iquegami" and history[1]["club_price"] is not None else history[1]["price"]) if len(history) > 1 else None
