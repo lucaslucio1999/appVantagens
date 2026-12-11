@@ -143,7 +143,7 @@ def record_current_price_snapshot(db: sqlite3.Connection) -> list[dict]:
     for offer in offers:
         previous = db.execute(
             "SELECT price,club_price,list_price,observed_at FROM price_history WHERE store=? AND city=? AND normalized_product=? ORDER BY observed_at DESC,id DESC LIMIT 1",
-            (offer["store"], offer["city"], offer["normalized_product"], offer["source"]),
+            (offer["store"], offer["city"], offer["normalized_product"]),
         ).fetchone()
         changed = bool(previous and any(previous[key] != offer[key] for key in ("price", "club_price", "list_price")))
         if changed:
