@@ -80,11 +80,27 @@ def notify_price_changes(changes: list[dict]) -> None:
         return
     from server import send_push
 
+    # Alertas de favoritos: apenas usuários que acompanham aquele produto recebem
+    # a relação completa de preços ativos entre os mercados da mesma cidade.
+    favorites_to_notify = {(change["city"], change.get("normalized_product")) for change in changes if change.get("normalized_product")}
+    for city, normalized in favorites_to_notify:
+        with init_db() as db:
+            user_ids = [row["user_id"] for row in db.execute("SELECT DISTINCT f.user_id FROM favorite_products f JOIN users u ON u.id=f.user_id WHERE f.city=? AND f.normalized_product=? AND u.push_enabled=1 AND EXISTS(SELECT 1 FROM push_subscriptions p WHERE p.user_id=u.id)", (city, normalized))]
+            favorite = db.execute("SELECT product FROM favorite_products WHERE city=? AND normalized_product=? LIMIT 1", (city, normalized)).fetchone()
+            prices = db.execute("SELECT store,price,club_price FROM offers WHERE city=? AND normalized_product=? AND status='approved' AND (valid_to IS NULL OR valid_to>=date('now')) ORDER BY store", (city, normalized)).fetchall()
+        if user_ids and favorite:
+            price_text = "; ".join(f"{row['store']} R$ {row['price']:.2f}" + (f" (clube R$ {row['club_price']:.2f})" if row["club_price"] is not None else "") for row in prices)
+            try:
+                sent = send_push(f"{favorite['product']} · {city}: {price_text or 'sem oferta ativa no momento'}", user_ids=list(set(user_ids)))
+                print(f"Alerta do favorito {favorite['product']} enviado a {sent} aparelho(s).")
+            except Exception as exc:
+                print(f"Alerta do favorito {favorite['product']} não enviado: {type(exc).__name__}: {exc}", file=sys.stderr)
+
     by_city: dict[str, list[dict]] = {}
     for change in changes:
         by_city.setdefault(change["city"], []).append(change)
     with init_db() as db:
-        recipients = {row["city"]: [item["id"] for item in db.execute("SELECT id FROM users WHERE city=? AND push_enabled=1", (row["city"],))] for row in db.execute("SELECT DISTINCT city FROM users WHERE push_enabled=1")}
+        recipients = {row["city"]: [item["id"] for item in db.execute("SELECT id FROM users WHERE city=? AND push_enabled=1 AND EXISTS(SELECT 1 FROM push_subscriptions p WHERE p.user_id=users.id)", (row["city"],))] for row in db.execute("SELECT DISTINCT city FROM users WHERE push_enabled=1")}
     for city, items in by_city.items():
         user_ids = recipients.get(city, [])
         if not user_ids:
@@ -92,6 +108,8 @@ def notify_price_changes(changes: list[dict]) -> None:
         lines = []
         for item in items[:5]:
             old, new = item["old_price"], item["price"]
+            if item.get("new_offer"):
+                continue
             if old is not None and old != new:
                 direction = "subiu" if new > old else "caiu"
                 percent = abs((new - old) / old * 100) if old else 0

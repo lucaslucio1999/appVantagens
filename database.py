@@ -100,6 +100,16 @@ CREATE TABLE IF NOT EXISTS product_categories (
   source TEXT NOT NULL,
   updated_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS favorite_products (
+  id INTEGER PRIMARY KEY,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  city TEXT NOT NULL CHECK(city IN ('Viradouro','Bebedouro')),
+  normalized_product TEXT NOT NULL,
+  product TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  UNIQUE(user_id,city,normalized_product)
+);
+CREATE INDEX IF NOT EXISTS idx_favorite_products_lookup ON favorite_products(city,normalized_product);
 CREATE TABLE IF NOT EXISTS daily_analysis (
   id INTEGER PRIMARY KEY,
   analysis_date TEXT NOT NULL UNIQUE,
@@ -132,12 +142,14 @@ def record_current_price_snapshot(db: sqlite3.Connection) -> list[dict]:
     offers = db.execute("SELECT * FROM offers WHERE status='approved' AND (valid_to IS NULL OR valid_to>=date('now')) ORDER BY store,city,normalized_product,id").fetchall()
     for offer in offers:
         previous = db.execute(
-            "SELECT price,club_price,list_price,observed_at FROM price_history WHERE store=? AND city=? AND normalized_product=? AND source=? ORDER BY observed_at DESC,id DESC LIMIT 1",
+            "SELECT price,club_price,list_price,observed_at FROM price_history WHERE store=? AND city=? AND normalized_product=? ORDER BY observed_at DESC,id DESC LIMIT 1",
             (offer["store"], offer["city"], offer["normalized_product"], offer["source"]),
         ).fetchone()
         changed = bool(previous and any(previous[key] != offer[key] for key in ("price", "club_price", "list_price")))
         if changed:
-            changes.append({"store": offer["store"], "city": offer["city"], "product": offer["product"], "old_price": previous["price"], "price": offer["price"], "old_club_price": previous["club_price"], "club_price": offer["club_price"], "old_list_price": previous["list_price"], "list_price": offer["list_price"]})
+            changes.append({"store": offer["store"], "city": offer["city"], "product": offer["product"], "normalized_product": offer["normalized_product"], "old_price": previous["price"], "price": offer["price"], "old_club_price": previous["club_price"], "club_price": offer["club_price"], "old_list_price": previous["list_price"], "list_price": offer["list_price"]})
+        elif previous is None:
+            changes.append({"store": offer["store"], "city": offer["city"], "product": offer["product"], "normalized_product": offer["normalized_product"], "old_price": None, "price": offer["price"], "old_club_price": None, "club_price": offer["club_price"], "old_list_price": None, "list_price": offer["list_price"], "new_offer": True})
         elif previous and previous["observed_at"][:10] == observed_at[:10]:
             continue
         db.execute("""INSERT OR IGNORE INTO price_history

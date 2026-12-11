@@ -298,6 +298,8 @@ def logout():
 @authenticated
 def offers():
     city = request.args.get("cidade") or session.get("city")
+    if city not in {"Viradouro", "Bebedouro"}:
+        abort(400, "Cidade inválida")
     with connect() as db:
         query = "SELECT id, product, normalized_product, price, list_price, club_price, unit, category, store, city, valid_from, valid_to, limited_by_cpf, source, confidence, status, collected_at FROM offers WHERE status='approved'"
         params: list[str] = []
@@ -306,9 +308,11 @@ def offers():
             params.append(city)
         query += " ORDER BY store, product COLLATE NOCASE"
         rows = [dict(r) for r in db.execute(query, params)]
+        favorite_products = {r["normalized_product"] for r in db.execute("SELECT normalized_product FROM favorite_products WHERE user_id=? AND city=?", (session["user_id"], city))}
         gemini_categories = {row["normalized_product"]: row["category"] for row in db.execute("SELECT normalized_product,category FROM product_categories")}
         for row in rows:
             normalized_product = row.pop("normalized_product")
+            row["is_favorite"] = normalized_product in favorite_products
             row["category"] = gemini_categories.get(normalized_product) or classify_product(row["product"])
             history = db.execute("SELECT price,club_price FROM price_history WHERE store=? AND city=? AND normalized_product=(SELECT normalized_product FROM offers WHERE id=?) AND source=(SELECT source FROM offers WHERE id=?) ORDER BY observed_at DESC,id DESC LIMIT 2", (row["store"], row["city"], row["id"], row["id"])).fetchall()
             current_effective = row["club_price"] if row["store"] == "Iquegami" and row["club_price"] is not None else row["price"]
@@ -322,6 +326,44 @@ def offers():
                 row["price_change_percent"] = round((current_effective - row["previous_price"]) / row["previous_price"] * 100, 1)
         meta = {r["store"]: r["updated_at"] for r in db.execute("SELECT store, max(collected_at) AS updated_at FROM offers GROUP BY store")}
     return jsonify({"offers": rows, "updatedAt": meta})
+
+
+@app.route("/api/favoritos", methods=["GET", "POST"])
+@authenticated
+def favorite_products_api():
+    user_id = session.get("user_id")
+    if request.method == "POST":
+        payload = request.get_json(silent=True) or {}
+        product = " ".join(str(payload.get("product", "")).split())
+        city = payload.get("city", session.get("city"))
+        if city not in {"Viradouro", "Bebedouro"} or not product or len(product) > 160:
+            abort(400, "Produto ou cidade inválidos")
+        from database import normalize
+        normalized = normalize(product)
+        if not normalized:
+            abort(400, "Informe o nome do produto")
+        with connect() as db:
+            db.execute("INSERT OR IGNORE INTO favorite_products(user_id,city,normalized_product,product,created_at) VALUES(?,?,?,?,?)", (user_id, city, normalized, product, datetime.now(timezone.utc).isoformat(timespec="seconds")))
+            db.commit()
+    city = request.args.get("cidade") or (payload.get("city") if request.method == "POST" else None) or session.get("city")
+    if city not in {"Viradouro", "Bebedouro"}:
+        abort(400, "Cidade inválida")
+    with connect() as db:
+        favorites = db.execute("SELECT id,product,normalized_product,city FROM favorite_products WHERE user_id=? AND city=? ORDER BY product COLLATE NOCASE", (user_id, city)).fetchall()
+        result = []
+        for favorite in favorites:
+            prices = [dict(row) for row in db.execute("SELECT store,product,price,club_price,list_price,unit,valid_to FROM offers WHERE city=? AND normalized_product=? AND status='approved' AND (valid_to IS NULL OR valid_to>=date('now')) ORDER BY store", (city, favorite["normalized_product"]))]
+            result.append({"id": favorite["id"], "product": favorite["product"], "city": favorite["city"], "prices": prices})
+    return jsonify({"favorites": result, "csrf": csrf_token()})
+
+
+@app.delete("/api/favoritos/<int:favorite_id>")
+@authenticated
+def remove_favorite(favorite_id: int):
+    with connect() as db:
+        db.execute("DELETE FROM favorite_products WHERE id=? AND user_id=?", (favorite_id, session.get("user_id")))
+        db.commit()
+    return jsonify({"ok": True})
 
 
 @app.get("/historico")
